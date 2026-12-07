@@ -34,12 +34,14 @@ const
   SEE_MASK_NOZONECHECKS = $00800000;
   SEE_MASK_FLAG_HINST_IS_SITE = $08000000;
 
-  // ReactOs::undocshell.h
-  SECL_NO_UI = $02;
-  SECL_LOG_USAGE = $08;
-  SECL_USE_IDLIST = $10;
-  SECL_ALLOW_NONEXE = $20;
-  SECL_RUNAS = $40;
+  // private
+  SECL_USEFULLPATHDIR = $00000001;
+  SECL_NO_UI = $00000002;
+  SECL_SEPARATE_VDM = $00000004;
+  SECL_LOG_USAGE = $00000008;
+  SECL_USE_IDLIST = $00000010; // rev
+  SECL_ALLOW_NONEXE = $00000020; // rev
+  SECL_RUNAS = $00000040; // rev
 
   // SDK::ShObjIdl_core.h - service ID for ICreatingProcess
   SID_ExecuteCreatingProcess: TGuid = '{C2B937A9-3110-4398-8A56-F34C6342D244}';
@@ -82,7 +84,9 @@ type
     [out, ReleaseWith('NtClose')] hProcess: THandle;
   end;
 
+  [FlagName(SECL_USEFULLPATHDIR , 'Use Full Path Dir')]
   [FlagName(SECL_NO_UI, 'No UI')]
+  [FlagName(SECL_SEPARATE_VDM, 'Separate VDM')]
   [FlagName(SECL_LOG_USAGE, 'Log Usage')]
   [FlagName(SECL_USE_IDLIST, 'Use IDList')]
   [FlagName(SECL_ALLOW_NONEXE, 'Allow Non-Exe')]
@@ -578,14 +582,14 @@ function ShellExecuteExW(
   [in, out, ReleaseWith('NtClose')] var ExecInfo: TShellExecuteInfoW
 ): LongBool; stdcall; external shell32;
 
-// ReactOs::undocshell.h
+// private
 function ShellExecCmdLine(
   [in] hwnd: THwnd;
-  [in] CommandLine: PWideChar;
-  [in, opt] StartDir: PWideChar;
+  [in] Command: PWideChar;
+  [in, opt] Directory: PWideChar;
   [in] Show: TShowMode32;
-  [Reserved] Unused: Pointer;
-  [in] SeclFlags: TSeclFlags
+  [in, opt] Title: PWideChar;
+  [in] Options: TSeclFlags
 ): HRESULT; stdcall; external shell32 index 265;
 
 // SDK::shellapi.h
@@ -611,11 +615,11 @@ procedure DragFinish(
 
 { WDC }
 
-// rev
+// private
 function WdcRunTaskAsInteractiveUser(
-  [in] CommandLine: PWideChar;
-  [in, opt] CurrentDirectory: PWideChar;
-  [in] SeclFlags: TSeclFlags
+  [in] Application: PWideChar;
+  [in, opt] Directory: PWideChar;
+  [in] Flags: TSeclFlags
 ): HResult; stdcall; external wdc delayed;
 
 var delayed_WdcRunTaskAsInteractiveUser: TDelayedLoadFunction = (
