@@ -35,6 +35,7 @@ function ShlxExecuteCmd(
 [SupportedOption(spoInheritConsole)]
 [SupportedOption(spoRequireElevation)]
 [SupportedOption(spoRunAsInvoker)]
+[SupportedOption(spoNoZoneChecks)]
 [SupportedOption(spoOwnerWindow)]
 [SupportedOption(spoWindowMode)]
 function ShlxExecute(
@@ -232,6 +233,10 @@ begin
   if poInheritConsole in Options.Flags then
     ExecInfo.Mask := ExecInfo.Mask or SEE_MASK_NO_CONSOLE;
 
+  if poNoZoneChecks in Options.Flags then
+    ExecInfo.Mask := ExecInfo.Mask or SEE_MASK_NOZONECHECKS;
+
+  // Suspend & breakaway require controlling the nested CreateProcess
   if [poSuspended, poBreakawayFromJob] * Options.Flags <> [] then
   begin
     CustomProvider := ShlxMakeCreatingProcessProvider(Options.Flags);

@@ -28,6 +28,7 @@ type
     poRunAsInvokerOn,
     poRunAsInvokerOff,
     poIgnoreElevation,
+    poNoZoneChecks,
     poLPAC, // Win 10 TH1+
     poUseProtection, // Win 8.1+
     poUseSessionId,
@@ -133,6 +134,7 @@ type
     spoRequireElevation,
     spoRunAsInvoker,
     spoIgnoreElevation,
+    spoNoZoneChecks,
     spoEnvironment,
     spoObjectInherit,
     spoDesiredAccess,
