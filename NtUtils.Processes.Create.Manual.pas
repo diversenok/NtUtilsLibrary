@@ -40,6 +40,7 @@ function RtlxCreateInitialThread(
 
 // Start a new process via NtCreateProcessEx
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoInheritHandles)]
@@ -320,6 +321,7 @@ end;
 
 function NtxCreateProcessEx;
 var
+  ApplicationNative: String;
   ProcessFlags: TProcessCreateFlags;
   TerminateOnFailure: IDeferredOperation;
 begin
@@ -329,12 +331,17 @@ begin
     Info.hxSection := Options.hxSection
   else
   begin
+    Result := RtlxDeriveApplicationNative(Options, ApplicationNative);
+
+    if not Result.IsSuccess then
+      Exit;
+
     // Open the executable file. Note that as long as we don't specify execute
     // protection for the section, we don't even need FILE_EXECUTE.
     Result := NtxOpenFile(Info.hxFile, FileParameters
       .UseOptions(FILE_NON_DIRECTORY_FILE)
       .UseAccess(FILE_READ_DATA or Options.AdditionalFileAccess)
-      .UseFileName(Options.ApplicationNative)
+      .UseFileName(ApplicationNative)
       .UseSyncMode(fsAsynchronous)
     );
 

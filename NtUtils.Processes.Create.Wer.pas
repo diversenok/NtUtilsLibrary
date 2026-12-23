@@ -19,6 +19,7 @@ function WerxExecuteNonElevated(
 
 // Create a new process via a WER::SilentProcessExitReport trigger
 [RequiresAdmin]
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoRequireElevation)]
 function WerxExecuteSilentProcessExit(
@@ -40,14 +41,19 @@ uses
 function WerxExecuteNonElevated;
 var
   hxWerMgr: IHandle;
+  ApplicationWin32: String;
 begin
   // We do get a handle for waiting on the worker WerMgr process, but not the
   // target process info.
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   // Send a request to WER
   Result := WerxNonElevatedCommand(hxWerMgr, NonElevatedProcLaunchTypeOpen,
-    Options.ApplicationWin32, Options.CommandLine);
+    ApplicationWin32, RtlxDeriveCommandLine(Options));
 end;
 
 const
@@ -259,7 +265,7 @@ end;
 
 function WerxExecuteSilentProcessExit;
 var
-  ImageName: String;
+  CurrentImageName: String;
   SilentProcessExitKeyReverter: IDeferredOperation;
   IFEOGlobalFlagsReverter: IDeferredOperation;
   hxCrashReportingProcess: IHandle;
@@ -267,19 +273,22 @@ begin
   // We do get a handle for waiting on the worker WerFault process, but not the
   // target process info.
   Info := Default(TNtxProcessInfo);
-  ImageName := RtlxExtractNamePath(ParamStr(0));
+  CurrentImageName := RtlxExtractNamePath(ParamStr(0));
 
   // Set the target command line as the silent process exit monitor process on
   // our own executable
-  Result := WerxSetSilentProcessExitKey(ImageName, Options.CommandLine,
-    SilentProcessExitKeyReverter);
+  Result := WerxSetSilentProcessExitKey(
+    CurrentImageName,
+    RtlxDeriveCommandLine(Options),
+    SilentProcessExitKeyReverter
+  );
 
   if not Result.IsSuccess then
     Exit;
 
   // Set the global flag in our IFEO to enable silent process exit monitoring
-  Result := WerxSetIFEOGlobalFlags(ImageName, FLG_MONITOR_SILENT_PROCESS_EXIT,
-    IFEOGlobalFlagsReverter);
+  Result := WerxSetIFEOGlobalFlags(CurrentImageName,
+    FLG_MONITOR_SILENT_PROCESS_EXIT, IFEOGlobalFlagsReverter);
 
   if not Result.IsSuccess then
     Exit;

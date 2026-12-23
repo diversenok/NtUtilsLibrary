@@ -11,6 +11,7 @@ uses
 
 // Create a new process via CreateProcessAsUserW
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoInheritHandles)]
@@ -49,6 +50,7 @@ function AdvxCreateProcess(
 
 // Create a new process via CreateProcessWithTokenW
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoEnvironment)]
@@ -68,6 +70,7 @@ function AdvxCreateProcessWithToken(
 
 // Create a new process via CreateProcessWithLogonW
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoEnvironment)]
@@ -732,7 +735,7 @@ var
   CreationFlags: TProcessCreateFlags;
   ProcessSA, ThreadSA: TSecurityAttributes;
   hxExpandedToken: IHandle;
-  CommandLine: String;
+  ApplicationWin32, CommandLine: String;
   SI: TStartupInfoExW;
   PTA: IPtAttributes;
   ProcessInfo: TProcessInformation;
@@ -788,8 +791,17 @@ begin
   else
     hOldDebugPort := 0;
 
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
+
+  if poOverrideArgv0 in Options.Flags then
+    CommandLine := Options.Parameters
+  else
+    CommandLine := RtlxDeriveCommandLine(Options);
+
   // CreateProcess needs the command line to be in writable memory
-  CommandLine := Options.CommandLine;
   UniqueString(CommandLine);
 
   Result.Location := 'CreateProcessAsUserW';
@@ -811,7 +823,7 @@ begin
 
   Result.Win32Result := CreateProcessAsUserW(
     HandleOrDefault(hxExpandedToken),
-    RefStrOrNil(Options.ApplicationWin32),
+    RefStrOrNil(ApplicationWin32),
     RefStrOrNil(CommandLine),
     ReferenceSecurityAttributes(ProcessSA, Options.ProcessAttributes),
     ReferenceSecurityAttributes(ThreadSA, Options.ThreadAttributes),
@@ -892,6 +904,7 @@ end;
 function AdvxCreateProcessWithToken;
 var
   hxExpandedToken, hxRemoteExpandedToken: IHandle;
+  ApplicationWin32, CommandLine: String;
   CreationFlags: TProcessCreateFlags;
   StartupInfo: TStartupInfoW;
   ProcessInfo: TProcessInformation;
@@ -932,6 +945,16 @@ begin
   else
     hxRemoteExpandedToken := hxExpandedToken;
 
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
+
+  if poOverrideArgv0 in Options.Flags then
+    CommandLine := Options.Parameters
+  else
+    CommandLine := RtlxDeriveCommandLine(Options);
+
   Result.Location := 'CreateProcessWithTokenW';
   Result.LastCall.ExpectedPrivilege := SE_IMPERSONATE_PRIVILEGE;
   Result.LastCall.Expects<TTokenAccessMask>(TOKEN_CREATE_PROCESS_EX);
@@ -943,8 +966,8 @@ begin
   Result.Win32Result := CreateProcessWithTokenW(
     hxRemoteExpandedToken.Handle,
     Options.LogonFlags,
-    RefStrOrNil(Options.ApplicationWin32),
-    RefStrOrNil(Options.CommandLine),
+    RefStrOrNil(ApplicationWin32),
+    RefStrOrNil(CommandLine),
     CreationFlags,
     Auto.DataOrNil<PEnvironment>(Options.Environment),
     RefStrOrNil(Options.CurrentDirectory),
@@ -967,6 +990,7 @@ var
   StartupInfo: TStartupInfoW;
   ProcessInfo: TProcessInformation;
   ProcessIdReverter: IDeferredOperation;
+  ApplicationWin32, CommandLine: String;
 begin
   Info := Default(TNtxProcessInfo);
   PrepareStartupInfo(StartupInfo, CreationFlags, Options);
@@ -980,14 +1004,24 @@ begin
       Exit;
   end;
 
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
+
+  if poOverrideArgv0 in Options.Flags then
+    CommandLine := Options.Parameters
+  else
+    CommandLine := RtlxDeriveCommandLine(Options);
+
   Result.Location := 'CreateProcessWithLogonW';
   Result.Win32Result := CreateProcessWithLogonW(
     RefStrOrNil(Options.Username),
     RefStrOrNil(Options.Domain),
     RefStrOrNil(Options.Password),
     Options.LogonFlags,
-    RefStrOrNil(Options.ApplicationWin32),
-    RefStrOrNil(Options.CommandLine),
+    RefStrOrNil(ApplicationWin32),
+    RefStrOrNil(CommandLine),
     CreationFlags,
     Auto.DataOrNil<PEnvironment>(Options.Environment),
     RefStrOrNil(Options.CurrentDirectory),

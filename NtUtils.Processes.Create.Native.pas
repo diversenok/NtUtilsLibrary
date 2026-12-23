@@ -21,6 +21,7 @@ function RtlxCreateProcessParameters(
 
 // Create a new process via RtlCreateUserProcess
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoInheritHandles)]
@@ -44,6 +45,7 @@ function RtlxCreateUserProcess(
 // Create a new process via RtlCreateUserProcessEx
 [MinOSVersion(OsWin10RS2)]
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoInheritHandles)]
@@ -67,6 +69,7 @@ function RtlxCreateUserProcessEx(
 
 // Create a new process via NtCreateUserProcess
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoInheritHandles)]
@@ -111,7 +114,7 @@ uses
   Ntapi.ntldr, Ntapi.ntpebteb, Ntapi.ProcessThreadsApi, Ntapi.ConsoleApi,
   NtUtils.Threads, NtUtils.Files, NtUtils.Objects, NtUtils.Ldr, NtUtils.Tokens,
   NtUtils.Processes.Info, NtUtils.Files.Open, NtUtils.Manifests,
-  NtUtils.Console;
+  NtUtils.Console, NtUtils.Memory;
 
 {$BOOLEVAL OFF}
 {$IFOPT R+}{$DEFINE R+}{$ENDIF}
@@ -135,20 +138,28 @@ end;
 function RtlxCreateProcessParameters;
 var
   Buffer: PRtlUserProcessParameters;
-  ApplicationWin32: String;
-  ApplicationWin32Str, CommandLineStr, CurrentDirStr, DesktopStr,
+  ImagePath, CommandLine: String;
+  ImagePathStr, CommandLineStr, CurrentDirStr, DesktopStr,
   WindowTitleStr: TNtUnicodeString;
   WindowTitleStrRef: PNtUnicodeString;
   DllPath: TNtUnicodeString;
 begin
-  // Keep the string from the Options.ApplicationWin32() call alive
-  ApplicationWin32 := Options.ApplicationWin32;
-  Result := RtlxInitUnicodeString(ApplicationWin32Str, ApplicationWin32);
+  Result := RtlxDeriveApplicationWin32(Options, ImagePath);
 
   if not Result.IsSuccess then
     Exit;
 
-  Result := RtlxInitUnicodeString(CommandLineStr, Options.CommandLine);
+  Result := RtlxInitUnicodeString(ImagePathStr, ImagePath);
+
+  if not Result.IsSuccess then
+    Exit;
+
+  if poOverrideArgv0 in Options.Flags then
+    CommandLine := Options.Parameters
+  else
+    CommandLine := RtlxDeriveCommandLine(Options);
+
+  Result := RtlxInitUnicodeString(CommandLineStr, CommandLine);
 
   if not Result.IsSuccess then
     Exit;
@@ -183,7 +194,7 @@ begin
   Result.Location := 'RtlCreateProcessParametersEx';
   Result.Status := RtlCreateProcessParametersEx(
     Buffer,
-    ApplicationWin32Str,
+    ImagePathStr,
     DllPath.RefOrNil,
     CurrentDirStr.RefOrNil,
     @CommandLineStr,
@@ -365,7 +376,11 @@ begin
   Attribute := @Data.Attributes[0];
 
   // Image name
-  FImageName := Options.ApplicationNative;
+  Result := RtlxDeriveApplicationNative(Options, FImageName);
+
+  if not Result.IsSuccess then
+    Exit;
+
   Attribute.Attribute := PS_ATTRIBUTE_IMAGE_NAME;
   Attribute.Size := StringSizeNoZero(FImageName);
   Pointer(Attribute.Value) := PWideChar(FImageName);
@@ -608,6 +623,7 @@ function RtlxDetectManifestAndSaveAddresses(
 var
   Addresses: TProcessAddresses;
   hxSection: IHandle;
+  FileName: String;
   ManifestRva: TMemory;
 begin
   Result := NtxQueryAddressesProcess(Info.hxProcess, Addresses);
@@ -635,9 +651,14 @@ begin
 
   hxSection := nil;
 
+  Result := RtlxDeriveApplicationNative(Options, FileName);
+
+  if not Result.IsSuccess then
+    Exit;
+
   // Parse the file trying to locate the embedded manifest
-  Result := RtlxFindManifestInFile(FileParameters.UseFileName(
-    Options.ApplicationNative), ManifestRva);
+  Result := RtlxFindManifestInFile(FileParameters.UseFileName(FileName),
+    ManifestRva);
 
   if Result.IsSuccess then
   begin
@@ -673,8 +694,11 @@ begin
   if not Result.IsSuccess then
     Exit;
 
-  // Keep the string from the Options.ApplicationNative() call alive
-  ApplicationNative := Options.ApplicationNative;
+  Result := RtlxDeriveApplicationNative(Options, ApplicationNative);
+
+  if not Result.IsSuccess then
+    Exit;
+
   Result := RtlxInitUnicodeString(ApplicationNativeStr, ApplicationNative);
 
   if not Result.IsSuccess then
@@ -749,8 +773,11 @@ begin
   if not Result.IsSuccess then
     Exit;
 
-  // Keep the string from the Options.ApplicationNative() call alive
-  ApplicationNative := Options.ApplicationNative;
+  Result := RtlxDeriveApplicationNative(Options, ApplicationNative);
+
+  if not Result.IsSuccess then
+    Exit;
+
   Result := RtlxInitUnicodeString(ApplicationNativeStr, ApplicationNative);
 
   if not Result.IsSuccess then

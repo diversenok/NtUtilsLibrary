@@ -16,6 +16,7 @@ const
     PROCESS_CREATE_PROCESS_REMOTE_MIN;
 
 // Call CreateProcess in a context of another process
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
@@ -215,7 +216,7 @@ begin
 {$ENDIF}
     CodeRef := TMemory.Reference(ProcessCreatorAsm32);
 
-  CommandLine := Options.CommandLine;
+  CommandLine := RtlxDeriveCommandLine(Options);
 
   // Map a shared region of memory
   Result := RtlxMapSharedMemory(

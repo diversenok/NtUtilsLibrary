@@ -79,7 +79,7 @@ type
   [NamingStyle(nsCamelCase, 'ic')]
   TInfoClassOperation = (icUnknown, icQuery, icSet, icRead, icWrite, icControl,
     icPerform, icParse, icMarshal, icExecute, icReturn, icCompare, icFormat,
-    icConnect);
+    icConnect, icUse);
 
   TExpectedAccess = record
     AccessMask: TAccessMask;

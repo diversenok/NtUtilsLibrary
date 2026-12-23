@@ -13,6 +13,7 @@ uses
 
 // Create a new process via WMI
 [RequiresCOM]
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
@@ -49,6 +50,7 @@ function MmcxExecuteShellCommand(
 
 // Create a new process via WDC
 [RequiresCOM]
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoRequireElevation)]
@@ -59,6 +61,7 @@ function WdcxRunAsInteractive(
 
 // Create a new process via Task Scheduler using Task Manager's interactive task
 [RequiresCOM]
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoRequireElevation)]
@@ -244,7 +247,7 @@ begin
 
   ProcessId := 0;
   VariantInit(ResultCode);
-  CommandLineAsWide := WideString(Options.CommandLine);
+  CommandLineAsWide := WideString(RtlxDeriveCommandLine(Options));
   CurrentDirAsWide := WideString(Options.CurrentDirectory);
 
   // Create the process
@@ -417,9 +420,14 @@ function ComxShellDispatchExecute;
 var
   ShellDispatch: IShellDispatch2;
   vOperation, vShow: TVarData;
-  ParametersAsWide, CurrentDirAsWide: WideString;
+  ApplicationWin32: String;
+  ApplicationWin32AsWide, ParametersAsWide, CurrentDirAsWide: WideString;
 begin
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   // Retrieve the Shell Dispatch object
   Result := ComxGetShellDispatch(ShellDispatch, Options.SessionId,
@@ -440,12 +448,13 @@ begin
   else
     vShow := VarEmpty;
 
+  ApplicationWin32AsWide := WideString(ApplicationWin32);
   ParametersAsWide := WideString(Options.Parameters);
   CurrentDirAsWide := WideString(Options.CurrentDirectory);
 
   Result.Location := 'IShellDispatch2::ShellExecute';
   Result.HResult := ShellDispatch.ShellExecute(
-    WideString(Options.ApplicationWin32),
+    ApplicationWin32AsWide,
     VarFromWideString(ParametersAsWide),
     VarFromWideString(CurrentDirAsWide),
     vOperation,
@@ -462,9 +471,13 @@ var
   Application: IMMCApplication;
   Document: IMMCDocument;
   ActiveView: IMMCView;
-  WindowMode: String;
+  ApplicationWin32, WindowMode: String;
 begin
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   Result := ComxCreateInstance(CLSID_MMCApplication, IMMCApplication,
     Application, 'CLSID_MMCApplication', CLSCTX_LOCAL_SERVER);
@@ -495,7 +508,7 @@ begin
 
   Result.Location := 'View::ExecuteShellCommand';
   Result.HResult := ActiveView.ExecuteShellCommand(
-    WideStringNonNil(Options.ApplicationWin32),
+    WideStringNonNil(ApplicationWin32),
     WideStringNonNil(Options.CurrentDirectory),
     WideStringNonNil(Options.Parameters),
     WideStringNonNil(WindowMode)
@@ -508,6 +521,7 @@ end;
 
 function WdcxRunAsInteractive;
 var
+  CommandLine: String;
   SeclFlags: TSeclFlags;
 begin
   Info := Default(TNtxProcessInfo);
@@ -517,6 +531,7 @@ begin
   if not Result.IsSuccess then
     Exit;
 
+  CommandLine := RtlxDeriveCommandLine(Options);
   SeclFlags := SECL_NO_UI or SECL_ALLOW_NONEXE;
 
   if poRequireElevation in Options.Flags then
@@ -524,7 +539,7 @@ begin
 
   Result.Location := 'WdcRunTaskAsInteractiveUser';
   Result.HResult := WdcRunTaskAsInteractiveUser(
-    PWideChar(Options.CommandLine),
+    PWideChar(CommandLine),
     RefStrOrNil(Options.CurrentDirectory),
     SeclFlags
   );
@@ -593,7 +608,7 @@ begin
     Domain,
     User,
     Options.CurrentDirectory,
-    Options.CommandLine
+    RtlxDeriveCommandLine(Options)
   ]));
 
   // Invoke the task
@@ -663,6 +678,7 @@ const
   TIMEOUT_DELAY = 64 * MILLISEC;
   TIMEOUT_CHECK_COUNT = (5000 * MILLISEC) div TIMEOUT_DELAY;
 var
+  ApplicationWin32: String;
   BackgroundCopyManager: IBackgroundCopyManager;
   JobId: TGuid;
   BackgroundCopyJob: IBackgroundCopyJob;
@@ -673,6 +689,10 @@ var
 begin
   // No info about the new process on output
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   // Connect to BITS
   Result := ComxCreateInstance(CLSID_BackgroundCopyManager,
@@ -733,7 +753,7 @@ begin
   // Configure process creation on error
   Result.Location := 'IBackgroundCopyJob2::SetNotifyCmdLine';
   Result.HResult := BackgroundCopyJob2.SetNotifyCmdLine(
-    PWideChar(Options.ApplicationWin32), PWideChar(Options.Parameters));
+    PWideChar(ApplicationWin32), PWideChar(Options.Parameters));
 
   if not Result.IsSuccess then
     Exit;
@@ -781,12 +801,17 @@ end;
 
 function CmxShellExecute;
 var
+  ApplicationWin32: String;
   LuaUtil: ICMLuaUtil;
   RunLevel: TRunLevel;
   ShowMode: TShowMode32;
 begin
   // No info about the new process on output
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   if poRequireElevation in Options.Flags then
     RunLevel := RUNLEVEL_ADMIN
@@ -806,7 +831,7 @@ begin
 
   Result.Location := 'ICMLuaUtil::ShellExec';
   Result.HResult := LuaUtil.ShellExec(
-    PWideChar(Options.ApplicationWin32),
+    PWideChar(ApplicationWin32),
     RefStrOrNil(Options.Parameters),
     RefStrOrNil(Options.CurrentDirectory),
     SEE_MASK_NOASYNC or SEE_MASK_UNICODE or SEE_MASK_FLAG_NO_UI,
@@ -818,16 +843,18 @@ end;
 
 function HlpxShellExecute;
 var
-  Path: String;
+  ApplicationWin32: String;
   HelpPane: IHxHelpPaneServer;
 begin
   // No info about the new process on output
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
 
-  Path := Options.ApplicationWin32;
+  if not Result.IsSuccess then
+    Exit;
 
-  if (Options.Parameters <> '') or (RtlxDetermineDosPathType(Path) <>
-    RtlPathTypeDriveAbsolute) then
+  if (Options.Parameters <> '') or (RtlxDetermineDosPathType(
+    ApplicationWin32) <> RtlPathTypeDriveAbsolute) then
   begin
     // Unfortunately, the method cannot pass any parameters or a current
     // directory to resolve relative to
@@ -844,7 +871,8 @@ begin
     Exit;
 
   Result.Location := 'IHxHelpPaneServer::Execute';
-  Result.Win32ErrorOrSuccess := HelpPane.Execute(PWideChar('file://' + Path));
+  Result.Win32ErrorOrSuccess := HelpPane.Execute(PWideChar('file://' +
+    ApplicationWin32));
 end;
 
 end.

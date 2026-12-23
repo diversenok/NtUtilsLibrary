@@ -17,6 +17,7 @@ type
   end;
 
 // Create a new process via ShellExecCmdLine
+[SupportedOption(spoCommandLine)]
 [SupportedOption(spoParameters)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoRequireElevation)]
@@ -71,6 +72,7 @@ uses
 
 function ShlxExecuteCmd;
 var
+  CommandLine: String;
   ShowMode: TShowMode32;
   SeclFlags: TSeclFlags;
   RunAsInvoker: IDeferredOperation;
@@ -94,6 +96,7 @@ begin
     ShowMode := TShowMode32.SW_SHOW_DEFAULT;
 
   SeclFlags := SECL_NO_UI or SECL_ALLOW_NONEXE;
+  CommandLine := RtlxDeriveCommandLine(Options);
 
   // Request elevation
   if poRequireElevation in Options.Flags then
@@ -102,7 +105,7 @@ begin
   Result.Location := 'ShellExecCmdLine';
   Result.HResult := ShellExecCmdLine(
     0,
-    PWideChar(Options.CommandLine),
+    PWideChar(CommandLine),
     PWideChar(Options.CurrentDirectory),
     ShowMode,
     nil,
@@ -208,18 +211,23 @@ end;
 function ShlxExecute;
 var
   ExecInfo: TShellExecuteInfoW;
+  ApplicationWin32: String;
   RunAsInvoker: IDeferredOperation;
   CustomProvider: IServiceProvider;
 begin
   Info := Default(TNtxProcessInfo);
   ExecInfo := Default(TShellExecuteInfoW);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   ExecInfo.cbSize := SizeOf(TShellExecuteInfoW);
   ExecInfo.Wnd := Options.OwnerWindow;
   ExecInfo.Mask := SEE_MASK_NOASYNC or SEE_MASK_UNICODE or
     SEE_MASK_NOCLOSEPROCESS or SEE_MASK_FLAG_NO_UI;
 
-  ExecInfo.FileName := PWideChar(Options.ApplicationWin32);
+  ExecInfo.FileName := PWideChar(ApplicationWin32);
   ExecInfo.Parameters := PWideChar(Options.Parameters);
   ExecInfo.Directory := PWideChar(Options.CurrentDirectory);
 

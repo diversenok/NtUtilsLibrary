@@ -13,9 +13,14 @@ uses
   NtUtils;
 
 type
+  TNtxApplicationFormat = (
+    paWin32,
+    paNative,
+    paCommandLine // Accepted by only some methods
+  );
+
   TNtxCreateProcessFlags = set of (
-    poNativePath,
-    poForceCommandLine,
+    poOverrideArgv0,
     poSuspended,
     poInheritHandles,
     poBreakawayFromJob,
@@ -74,8 +79,10 @@ type
     TPsMitigationOptionState;
 
   TNtxCreateProcessOptions = record
-    Application, Parameters: String;
+    Application: String;
+    ApplicationFormat: TNtxApplicationFormat;
     Flags: TNtxCreateProcessFlags;
+    Parameters: String;
     CurrentDirectory: String;
     Desktop: String;
     Environment: IEnvironment;
@@ -112,9 +119,6 @@ type
     SessionId: TSessionId;
     SafeOpenPromptOriginClaimResult: TSeSafeOpenPromptExperienceResults;
     SafeOpenPromptOriginClaimPath: String;
-    function ApplicationWin32: String;
-    function ApplicationNative: String;
-    function CommandLine: String;
   end;
 
   // A prototype for process creation routines
@@ -124,7 +128,9 @@ type
   ): TNtxStatus;
 
   TNtxSupportedCreateProcessOptions = (
+    spoCommandLine,
     spoParameters,
+    spoOverrideArgv0,
     spoCurrentDirectory,
     spoSuspended,
     spoInheritHandles,
@@ -190,6 +196,28 @@ type
     ); overload;
   end;
 
+// Return an unsupported application path format error
+function RtlxFailApplicationFormat(
+  const Options: TNtxCreateProcessOptions
+): TNtxStatus;
+
+// Prepare an application path in the Win32 format
+function RtlxDeriveApplicationWin32(
+  const Options: TNtxCreateProcessOptions;
+  out ApplicationWin32: String
+): TNtxStatus;
+
+// Prepare an application path in the Native format
+function RtlxDeriveApplicationNative(
+  const Options: TNtxCreateProcessOptions;
+  out ApplicationNative: String
+): TNtxStatus;
+
+// Prepare a command line
+function RtlxDeriveCommandLine(
+  const Options: TNtxCreateProcessOptions
+): String;
+
 // Temporarily set or remove a compatibility layer to control elevation requests
 function RtlxApplyCompatLayer(
   ForceOn: Boolean;
@@ -215,37 +243,6 @@ uses
 {$IFOPT R+}{$DEFINE R+}{$ENDIF}
 {$IFOPT Q+}{$DEFINE Q+}{$ENDIF}
 
-{ TCreateProcessOptions }
-
-function TNtxCreateProcessOptions.ApplicationNative;
-begin
-  if poNativePath in Flags then
-    Result := Application
-  else
-    Result := RtlxDosPathToNativePath(Application);
-end;
-
-function TNtxCreateProcessOptions.ApplicationWin32;
-begin
-  if poNativePath in Flags then
-    Result := RtlxNativePathToDosPath(Application)
-  else
-    Result := Application;
-end;
-
-function TNtxCreateProcessOptions.CommandLine;
-begin
-  if poForceCommandLine in Flags then
-    Result := Parameters
-  else
-  begin
-    Result := '"' + ApplicationWin32 + '"';
-
-    if Parameters <> '' then
-      Result := Result + ' ' + Parameters;
-  end;
-end;
-
 { SupportedOptionAttribute }
 
 constructor SupportedOptionAttribute.Create(
@@ -267,6 +264,56 @@ begin
 end;
 
 { Functions }
+
+function RtlxFailApplicationFormat;
+begin
+  Result.Location := 'RtlxFailApplicationFormat';
+  Result.LastCall.UsesInfoClass(Options.ApplicationFormat, icUse);
+  Result.Status := STATUS_INVALID_PARAMETER;
+end;
+
+function RtlxDeriveApplicationWin32;
+begin
+  case Options.ApplicationFormat of
+    paWin32:  ApplicationWin32 := Options.Application;
+    paNative: ApplicationWin32 := RtlxNativePathToDosPath(Options.Application);
+  else
+    Result := RtlxFailApplicationFormat(Options);
+    Exit;
+  end;
+  Result := NtxSuccess;
+end;
+
+function RtlxDeriveApplicationNative;
+begin
+  case Options.ApplicationFormat of
+    paWin32:  ApplicationNative := RtlxDosPathToNativePath(Options.Application);
+    paNative: ApplicationNative := Options.Application;
+  else
+    Result := RtlxFailApplicationFormat(Options);
+    Exit;
+  end;
+  Result := NtxSuccess;
+end;
+
+function RtlxDeriveCommandLine;
+begin
+  case Options.ApplicationFormat of
+    paWin32:
+      Result := Options.Application;
+
+    paNative:
+      Result := RtlxNativePathToDosPath(Options.Application);
+
+    paCommandLine:
+      Exit(Options.Application);
+  end;
+
+  Result := '"' + Result + '"';
+
+  if Options.Parameters <> '' then
+    Result := Result + ' ' + Options.Parameters;
+end;
 
 function RtlxSetRunAsInvoker(
   Enable: Boolean;
@@ -312,6 +359,7 @@ end;
 
 function CsrxRegisterProcessCreation;
 var
+  Path: String;
   RequiredFields: TNtxProcessInfoFields;
   Manifest: TMemory;
 begin
@@ -328,6 +376,11 @@ begin
     Exit;
   end;
 
+  Result := RtlxDeriveApplicationWin32(Options, Path);
+
+  if not Result.IsSuccess then
+    Exit;
+
   // Use embedded manifest when found
   if piManifest in Info.ValidFields then
     Manifest := Info.Manifest
@@ -342,8 +395,7 @@ begin
 
   // Send a message to CSR
   Result := CsrxRegisterProcessManifest(Info.hxProcess, Info.hxThread,
-    Info.ClientId, Info.hxProcess, BASE_MSG_HANDLETYPE_PROCESS, Manifest,
-    Options.ApplicationWin32);
+    Info.ClientId, Info.hxProcess, BASE_MSG_HANDLETYPE_PROCESS, Manifest, Path);
 end;
 
 end.

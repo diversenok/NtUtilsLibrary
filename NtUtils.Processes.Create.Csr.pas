@@ -11,6 +11,7 @@ uses
 
 // Connect to SbApiPort and ask CSRSS to create a process
 [SupportedOption(spoParameters)]
+[SupportedOption(spoOverrideArgv0)]
 [SupportedOption(spoCurrentDirectory)]
 [SupportedOption(spoSuspended)]
 [SupportedOption(spoSessionId)]
@@ -38,14 +39,22 @@ var
   Msg: TSbApiMsg;
 begin
   // Prepare the image name
-  ImageFileName := Options.ApplicationNative;
+  Result := RtlxDeriveApplicationNative(Options, ImageFileName);
+
+  if not Result.IsSuccess then
+    Exit;
+
   Result := RtlxInitUnicodeString(ImageFileNameStr, ImageFileName);
 
   if not Result.IsSuccess then
     Exit;
 
   // Prepare the command line
-  CommandLine := Options.CommandLine;
+  if poOverrideArgv0 in Options.Flags then
+    CommandLine := Options.Parameters
+  else
+    CommandLine := RtlxDeriveCommandLine(Options);
+
   Result := RtlxInitUnicodeString(CommandLineStr, CommandLine);
 
   if not Result.IsSuccess then

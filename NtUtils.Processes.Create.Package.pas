@@ -189,6 +189,7 @@ var
   ActivatorV1: IDesktopAppXActivatorV1;
   ActivatorV2: IDesktopAppXActivatorV2;
   ActivatorV3: IDesktopAppXActivatorV3;
+  ApplicationWin32: String;
   Flags: TDesktopAppxActivateOptions;
   WindowMode: TShowMode32;
   ImpersonationReverter: IDeferredOperation;
@@ -197,6 +198,10 @@ var
   hProcess: THandle;
 begin
   Info := Default(TNtxProcessInfo);
+  Result := RtlxDeriveApplicationWin32(Options, ApplicationWin32);
+
+  if not Result.IsSuccess then
+    Exit;
 
   // Create the activator without asking for any specific interface
   Result := ComxCreateInstanceWithFallback(RtlxAppxActivatorHost,
@@ -293,7 +298,7 @@ begin
     Result.Location := 'IDesktopAppXActivator::ActivateWithOptionsArgsWorkingDirectoryShowWindow';
     Result.HResult := ActivatorV3.ActivateWithOptionsArgsWorkingDirectoryShowWindow(
       PWideChar(Options.AppUserModeId),
-      PWideChar(Options.ApplicationWin32),
+      PWideChar(ApplicationWin32),
       PWideChar(Options.Parameters),
       Flags,
       ParentInfo.UniqueProcessID,
@@ -310,7 +315,7 @@ begin
     Result.Location := 'IDesktopAppXActivator::ActivateWithOptions';
     Result.HResult := ActivatorV2.ActivateWithOptions(
       PWideChar(Options.AppUserModeId),
-      PWideChar(Options.ApplicationWin32),
+      PWideChar(ApplicationWin32),
       PWideChar(Options.Parameters),
       Flags,
       ParentInfo.UniqueProcessID,
@@ -324,7 +329,7 @@ begin
     Result.Location := 'IDesktopAppXActivator::ActivateWithOptions';
     Result.HResult := ActivatorV1.ActivateWithOptions(
       PWideChar(Options.AppUserModeId),
-      PWideChar(Options.ApplicationWin32),
+      PWideChar(ApplicationWin32),
       PWideChar(Options.Parameters),
       Flags,
       hProcess
