@@ -60,6 +60,12 @@ function ShlxEvaluateSystemCommandTemplate(
   out Info: TShlxCommandLineInfo
 ): TNtxStatus;
 
+// Execute an application by AppID or AUMID
+function ShlxExecuteAppsFolder(
+  const AppId: String;
+  RequireElevation: Boolean = False
+): TNtxStatus;
+
 implementation
 
 uses
@@ -300,6 +306,23 @@ begin
   Info.Application := String(ApplicationBuffer);
   Info.CommandLine := String(CommandLineBuffer);
   Info.Parameters := String(ParametersBuffer);
+end;
+
+function ShlxExecuteAppsFolder;
+var
+  ExecInfo: TShellExecuteInfoW;
+begin
+  ExecInfo := Default(TShellExecuteInfoW);
+  ExecInfo.cbSize := SizeOf(TShellExecuteInfoW);
+  ExecInfo.Mask := SEE_MASK_NOASYNC or SEE_MASK_UNICODE or
+    SEE_MASK_FLAG_NO_UI;
+  ExecInfo.FileName := PWideChar('shell:AppsFolder\' + AppId);
+
+  if RequireElevation then
+    ExecInfo.Verb := 'runas';
+
+  Result.Location := 'ShellExecuteExW';
+  Result.Win32Result := ShellExecuteExW(ExecInfo);
 end;
 
 end.
